@@ -32,6 +32,30 @@ async function run() {
     const usersCollection = client.db("gobangla").collection("users");
     const guidesCollection = client.db("gobangla").collection("guides");
 
+        app.post("/api/users", async (req, res) => {
+      const userProfile = req.body;
+      const userEmail = userProfile.email;
+
+      try {
+        // Check if user already exists by email
+        const existingUser = await usersCollection.findOne({
+          email: userEmail,
+        });
+
+        if (existingUser) {
+          return res.status(409).send({ message: "User already exists" });
+        }
+
+        // Insert new user if not exists
+        const result = await usersCollection.insertOne(userProfile);
+        res.status(201).send(result);
+      } catch (error) {
+        console.error("❌ Error inserting user:", error);
+        res.status(500).send({ error: "Internal Server Error" });
+      }
+    });
+
+
     app.get("/api/guides/random", async (req, res) => {
       try {
         const result = await guidesCollection
