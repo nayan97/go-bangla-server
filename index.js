@@ -32,7 +32,7 @@ async function run() {
     const usersCollection = client.db("gobangla").collection("users");
     const guidesCollection = client.db("gobangla").collection("guides");
 
-        app.post("/api/users", async (req, res) => {
+    app.post("/api/users", async (req, res) => {
       const userProfile = req.body;
       const userEmail = userProfile.email;
 
@@ -55,7 +55,6 @@ async function run() {
       }
     });
 
-
     app.get("/api/guides/random", async (req, res) => {
       try {
         const result = await guidesCollection
@@ -65,6 +64,18 @@ async function run() {
         res.json(result);
       } catch (error) {
         res.status(500).json({ message: "Error fetching random guides" });
+      }
+    });
+
+    app.post("/api/guide/apply", async (req, res) => {
+      try {
+        const guide = req.body;
+
+        const result = await guidesCollection.insertOne(guide);
+        res.send({ insertedId: result.insertedId });
+      } catch (err) {
+        console.error("Insert error:", err);
+        res.status(500).send({ error: "Server error" });
       }
     });
 
