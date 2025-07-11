@@ -67,6 +67,8 @@ async function run() {
       }
     });
 
+    // guide apis
+
     app.post("/api/guide/apply", async (req, res) => {
       try {
         const guide = req.body;
@@ -76,6 +78,56 @@ async function run() {
       } catch (err) {
         console.error("Insert error:", err);
         res.status(500).send({ error: "Server error" });
+      }
+    });
+
+    app.get("/api/guides/pending", async (req, res) => {
+      try {
+        const pendingGuides = await guidesCollection
+          .find({ status: "pending" })
+          .toArray();
+        res.status(200).json(pendingGuides);
+      } catch (error) {
+        console.error("Error fetching pending guides:", error);
+        res.status(500).json({ error: "Internal Server Error" });
+      }
+    });
+
+    // pending status change
+
+    app.patch("/api/guides/:id/approve", async (req, res) => {
+      const { id } = req.params;
+
+      try {
+        // 1. Find the guide by ID
+        const guide = await guidesCollection.findOne({ _id: new ObjectId(id) });
+
+        if (!guide) {
+          return res.status(404).json({ message: "Guide not found" });
+        }
+
+        const guideEmail = guide.email;
+
+        // 2. Update guide status to 'active'
+        const guideUpdate = await guidesCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { status: "active" } }
+        );
+
+        // 3. Update user role to 'guide' based on email
+        const userUpdate = await usersCollection.updateOne(
+          { email: guideEmail },
+          { $set: { role: "guide" } }
+        );
+
+        res.json({
+          message: "Guide approved and user promoted to guide role",
+          guideUpdateMatched: guideUpdate.matchedCount,
+          userUpdateMatched: userUpdate.matchedCount,
+        });
+      } catch (err) {
+        console.error("Approve error:", err);
+        res.status(500).json({ message: "Internal server error" });
       }
     });
 
