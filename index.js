@@ -55,6 +55,35 @@ async function run() {
       }
     });
 
+    // GET: Search a single user by partial email (case-insensitive)
+
+    app.get("/users/search", async (req, res) => {
+      const email = req.query.email;
+      if (!email) {
+        return res.status(400).json({ error: "Email is required" });
+      }
+
+      try {
+        const regex = new RegExp(email, "i"); // 'i' = case-insensitive
+        const user = await usersCollection.findOne({
+          email: { $regex: regex },
+        });
+
+        if (!user) {
+          return res.status(404).json({ error: "User not found" });
+        }
+
+        res.json(user);
+      } catch (error) {
+        console.error("Error searching user:", error);
+        res.status(500).json({ error: "Internal Server Error" });
+      }
+    });
+
+
+    
+    // --------------------------- guide apis---------------------------------//
+
     app.get("/api/guides/random", async (req, res) => {
       try {
         const result = await guidesCollection
@@ -127,6 +156,34 @@ async function run() {
         });
       } catch (err) {
         console.error("Approve error:", err);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
+    // DELETE: Remove a guide by ID
+    app.delete("/api/guides/:id", async (req, res) => {
+      const { id } = req.params;
+
+      try {
+        // Validate ID format
+        if (!ObjectId.isValid(id)) {
+          return res.status(400).json({ message: "Invalid guide ID" });
+        }
+
+        const result = await guidesCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+
+        if (result.deletedCount === 0) {
+          return res.status(404).json({ message: "Guide not found" });
+        }
+
+        res.status(200).json({
+          message: "Guide deleted successfully",
+          deletedCount: result.deletedCount,
+        });
+      } catch (err) {
+        console.error("Error deleting guide:", err);
         res.status(500).json({ message: "Internal server error" });
       }
     });
