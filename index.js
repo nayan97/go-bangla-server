@@ -55,33 +55,46 @@ async function run() {
       }
     });
 
-    // GET: Search a single user by partial email (case-insensitive)
+// GET: Search users by partial email (case-insensitive)
+app.get('/users/search', async (req, res) => {
+  const email = req.query.email;
+  if (!email) return res.status(400).json({ error: 'Email is required' });
 
-    app.get("/users/search", async (req, res) => {
-      const email = req.query.email;
-      if (!email) {
-        return res.status(400).json({ error: "Email is required" });
-      }
+  try {
+const regex = new RegExp(email, 'i'); // case-insensitive
+const users = await usersCollection.find({ email: { $regex: regex } }).toArray();
 
-      try {
-        const regex = new RegExp(email, "i"); // 'i' = case-insensitive
-        const user = await usersCollection.findOne({
-          email: { $regex: regex },
-        });
+    if (!users.length) return res.status(404).json({ error: 'No users found' });
 
-        if (!user) {
-          return res.status(404).json({ error: "User not found" });
-        }
+    res.json(users);
+    console.log("users:", users);
+  } catch (error) {
+    console.error('Search error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
-        res.json(user);
-      } catch (error) {
-        console.error("Error searching user:", error);
-        res.status(500).json({ error: "Internal Server Error" });
-      }
+
+    // PATCH: Make user admin
+    app.patch("/users/make-admin/:email", async (req, res) => {
+      const email = req.params.email;
+      const result = await usersCollection.updateOne(
+        { email },
+        { $set: { role: "admin" } }
+      );
+      res.json(result);
     });
 
+    // PATCH: Remove user from admin
+    app.patch("/users/remove-admin/:email", async (req, res) => {
+      const email = req.params.email;
+      const result = await usersCollection.updateOne(
+        { email },
+        { $set: { role: "user" } }
+      );
+      res.json(result);
+    });
 
-    
     // --------------------------- guide apis---------------------------------//
 
     app.get("/api/guides/random", async (req, res) => {
