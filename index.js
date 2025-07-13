@@ -30,8 +30,38 @@ async function run() {
     await client.connect();
 
     const usersCollection = client.db("gobangla").collection("users");
+    const packagesCollection = client.db("gobangla").collection("packages");
     const guidesCollection = client.db("gobangla").collection("guides");
 
+    // --------------------------- admin apis---------------------------------//
+
+    // GET: user role (and createdAt) by e‑mail
+    app.get("/users/:email/role", async (req, res) => {
+      try {
+        const { email } = req.params;
+
+        if (!email) {
+          return res.status(400).json({ message: "Email is required" });
+        }
+
+        const user = await usersCollection.findOne({ email });
+
+        if (!user) {
+          return res.status(404).json({ message: "User not found" });
+        }
+
+        return res.json({
+          role: user.role,
+          created_at: user.created_at, // send date so the UI can show it
+          name: user.name, // (optional) anything else you need
+        });
+      } catch (err) {
+        console.error("GET /users/:email/role failed:", err);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
+    // --------------------------- users apis---------------------------------//
     app.post("/api/users", async (req, res) => {
       const userProfile = req.body;
       const userEmail = userProfile.email;
@@ -55,25 +85,27 @@ async function run() {
       }
     });
 
-// GET: Search users by partial email (case-insensitive)
-app.get('/users/search', async (req, res) => {
-  const email = req.query.email;
-  if (!email) return res.status(400).json({ error: 'Email is required' });
+    // GET: Search users by partial email (case-insensitive)
+    app.get("/users/search", async (req, res) => {
+      const email = req.query.email;
+      if (!email) return res.status(400).json({ error: "Email is required" });
 
-  try {
-const regex = new RegExp(email, 'i'); // case-insensitive
-const users = await usersCollection.find({ email: { $regex: regex } }).toArray();
+      try {
+        const regex = new RegExp(email, "i"); // case-insensitive
+        const users = await usersCollection
+          .find({ email: { $regex: regex } })
+          .toArray();
 
-    if (!users.length) return res.status(404).json({ error: 'No users found' });
+        if (!users.length)
+          return res.status(404).json({ error: "No users found" });
 
-    res.json(users);
-    console.log("users:", users);
-  } catch (error) {
-    console.error('Search error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
+        res.json(users);
+        console.log("users:", users);
+      } catch (error) {
+        console.error("Search error:", error);
+        res.status(500).json({ error: "Internal server error" });
+      }
+    });
 
     // PATCH: Make user admin
     app.patch("/users/make-admin/:email", async (req, res) => {
@@ -96,6 +128,28 @@ const users = await usersCollection.find({ email: { $regex: regex } }).toArray()
     });
 
     // --------------------------- guide apis---------------------------------//
+
+    app.get("/api/packages/random", async (req, res) => {
+      try {
+        const result = await packagesCollection
+          .aggregate([{ $sample: { size: 3 } }])
+          .toArray();
+        res.json(result);
+      } catch (error) {
+        res.status(500).json({ error: "Failed to fetch packages" });
+      }
+    });
+
+    // --------------------------- guide apis---------------------------------//
+
+    app.get("/api/guides", async (req, res) => {
+      try {
+        const guides = await guidesCollection.find().toArray();
+        res.send(guides);
+      } catch (error) {
+        res.status(500).send({ message: "Error fetching guides", error });
+      }
+    });
 
     app.get("/api/guides/random", async (req, res) => {
       try {
