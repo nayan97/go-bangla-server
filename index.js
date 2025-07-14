@@ -32,8 +32,33 @@ async function run() {
     const usersCollection = client.db("gobangla").collection("users");
     const packagesCollection = client.db("gobangla").collection("packages");
     const guidesCollection = client.db("gobangla").collection("guides");
+    const bookingsCollection = client.db("gobangla").collection("bookings");
+
 
     // --------------------------- admin apis---------------------------------//
+
+    // POST /api/packages
+    app.post("/api/packages", async (req, res) => {
+      const { title, about, plan, price, type, images, guideIds } = req.body;
+
+      try {
+        const newPackage = {
+          title,
+          about,
+          plan,
+          type,
+          price,
+          images,
+          guideIds,
+          createdAt: new Date(),
+        };
+
+        const result = await packagesCollection.insertOne(newPackage);
+        res.send({ success: true, data: result.insertedId });
+      } catch (error) {
+        res.status(500).send({ success: false, error: error.message });
+      }
+    });
 
     // GET: user role (and createdAt) by e‑mail
     app.get("/users/:email/role", async (req, res) => {
@@ -62,6 +87,43 @@ async function run() {
     });
 
     // --------------------------- users apis---------------------------------//
+
+    app.post("/api/bookings", async (req, res) => {
+  const { packageName, touristName, touristEmail, touristImage,
+          price, tourDate, tourGuide, status = "pending" } = req.body;
+
+  try {
+    const doc = {
+      packageName,
+      touristName,
+      touristEmail,
+      touristImage,
+      price,
+      tourDate: new Date(tourDate),
+      tourGuide,         // could be guide ID or name
+      status,
+      createdAt: new Date(),
+    };
+    const result = await bookingsCollection.insertOne(doc);
+    res.send({ success: true, data: result.insertedId });
+  } catch (err) {
+    res.status(500).send({ success: false, error: err.message });
+  }
+});
+
+// GET bookings for a specific user by email
+app.get("/api/bookings/user/:email", async (req, res) => {
+  try {
+    const list = await bookingsCollection
+      .find({ touristEmail: req.params.email })
+      .toArray();
+    res.send({ success: true, data: list });
+  } catch (err) {
+    res.status(500).send({ success: false, error: err.message });
+  }
+});
+
+
     app.post("/api/users", async (req, res) => {
       const userProfile = req.body;
       const userEmail = userProfile.email;
@@ -127,7 +189,7 @@ async function run() {
       res.json(result);
     });
 
-    // --------------------------- guide apis---------------------------------//
+    // --------------------------- packages apis---------------------------------//
 
     app.get("/api/packages/random", async (req, res) => {
       try {
@@ -138,6 +200,35 @@ async function run() {
       } catch (error) {
         res.status(500).json({ error: "Failed to fetch packages" });
       }
+    });
+
+    // GET /api/packages
+    app.get("/api/packages", async (req, res) => {
+      try {
+        const packages = await packagesCollection.find().toArray();
+        res.json(packages);
+      } catch (err) {
+        console.error("Failed to get packages:", err);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
+    /* ---------- GET /packages/:id ---------- */
+    app.get("/api/packages/:id", async (req, res) => {
+      const { id } = req.params;
+
+      // 1) guard against bad ObjectId
+      if (!ObjectId.isValid(id))
+        return res.status(400).json({ error: "Invalid package id" });
+
+      // 2) find the document
+      const pkg = await packagesCollection.findOne({ _id: new ObjectId(id) });
+
+      // 3) 404 if not found
+      if (!pkg) return res.status(404).json({ error: "Package not found" });
+
+      // 4) success
+      res.json(pkg);
     });
 
     // --------------------------- guide apis---------------------------------//
