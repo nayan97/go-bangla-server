@@ -3,12 +3,18 @@ const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
 
+const Stripe = require("stripe");
+
+
+
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
 dotenv.config();
 
 const app = express();
 const port = process.env.PORT || 3000;
+const stripe = Stripe(process.env.PAYMENT_STRIPE_KEY);
+
 
 app.use(cors());
 app.use(express.json());
@@ -33,7 +39,7 @@ async function run() {
     const packagesCollection = client.db("gobangla").collection("packages");
     const guidesCollection = client.db("gobangla").collection("guides");
     const bookingsCollection = client.db("gobangla").collection("bookings");
-
+    const paymentsCollection = client.db("gobangla").collection("payment");
 
     // --------------------------- admin apis---------------------------------//
 
@@ -89,40 +95,145 @@ async function run() {
     // --------------------------- users apis---------------------------------//
 
     app.post("/api/bookings", async (req, res) => {
-  const { packageName, touristName, touristEmail, touristImage,
-          price, tourDate, tourGuide, status = "pending" } = req.body;
+      const {
+        packageName,
+        touristName,
+        touristEmail,
+        touristImage,
+        price,
+        tourDate,
+        tourGuide,
+        status = "pending",
+      } = req.body;
 
-  try {
-    const doc = {
-      packageName,
-      touristName,
-      touristEmail,
-      touristImage,
-      price,
-      tourDate: new Date(tourDate),
-      tourGuide,         // could be guide ID or name
-      status,
-      createdAt: new Date(),
-    };
-    const result = await bookingsCollection.insertOne(doc);
-    res.send({ success: true, data: result.insertedId });
-  } catch (err) {
-    res.status(500).send({ success: false, error: err.message });
-  }
-});
+      try {
+        const doc = {
+          packageName,
+          touristName,
+          touristEmail,
+          touristImage,
+          price,
+          tourDate: new Date(tourDate),
+          tourGuide, // could be guide ID or name
+          status,
+          createdAt: new Date(),
+        };
+        const result = await bookingsCollection.insertOne(doc);
+        res.send({ success: true, data: result.insertedId });
+      } catch (err) {
+        res.status(500).send({ success: false, error: err.message });
+      }
+    });
 
-// GET bookings for a specific user by email
-app.get("/api/bookings/user/:email", async (req, res) => {
-  try {
-    const list = await bookingsCollection
-      .find({ touristEmail: req.params.email })
-      .toArray();
-    res.send({ success: true, data: list });
-  } catch (err) {
-    res.status(500).send({ success: false, error: err.message });
-  }
-});
+    //stripe apis
+    app.post("/api/create-payment-intent", async (req, res) => {
+      const amounts = req.body.amount;
+      try {
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: amounts, // amount in cents
+          currency: "usd",
+        });
+        res.json({ clientSecret: paymentIntent.client_secret });
+      } catch (error) {
+        res.status(500).json({ error: error.message });
+      }
+    });
 
+    //payments apis
+    app.post("/api/payment-success", async (req, res) => {
+      const { bookingsId, amount, user, transactionId, paymentMethod } = req.body;
+
+      if (!bookingsId || !user || !amount) {
+        return res.status(400).json({ message: "Missing required fields" });
+      }
+
+      try {
+        // 1️⃣ Update parcel paymentStatus to "paid"
+        const updateResult = await bookingsCollection.updateOne(
+          { _id: new ObjectId(bookingsId) },
+          { $set: { paymentStatus: "paid" } }
+        );
+
+        // 2️⃣ Insert into payment history
+        const payment = {
+          bookingId: new ObjectId(bookingsId),
+          user, // { uid, name, email }
+          amount,
+          transactionId,
+          paymentMethod, // Optional
+          createdAt: new Date().toISOString(),
+        };
+
+        await paymentsCollection.insertOne(payment);
+
+        res
+          .status(200)
+          .json({ message: "Payment recorded and parcel updated." });
+      } catch (error) {
+        console.error("Payment success handling error:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
+    // GET bookings for a specific data by id
+
+    app.get("/api/bookings/:id", async (req, res) => {
+      const { id } = req.params;
+
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).json({ message: "Invalid booking ID" });
+      }
+
+      try {
+        const booking = await bookingsCollection.findOne({
+          _id: new ObjectId(id),
+        });
+
+        if (!booking) {
+          return res.status(404).json({ message: "booking not found" });
+        }
+
+        res.status(200).json(booking);
+      } catch (error) {
+        console.error("Error fetching booking:", error);
+        res.status(500).json({ message: "Failed to fetch booking" });
+      }
+    });
+
+    // GET bookings for a specific user by email
+    app.get("/api/bookings/user/:email", async (req, res) => {
+      try {
+        const list = await bookingsCollection
+          .find({ touristEmail: req.params.email })
+          .toArray();
+        res.send({ success: true, data: list });
+      } catch (err) {
+        res.status(500).send({ success: false, error: err.message });
+      }
+    });
+
+    app.delete("/api/booking/:id", async (req, res) => {
+      const id = req.params.id;
+
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).json({ message: "Invalid booking ID" });
+      }
+
+      try {
+        const result = await bookingsCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+
+        if (result.deletedCount === 0) {
+          return res.status(404).json({ message: "booking not found" });
+        }
+
+        res.status(200).json({ message: "booking deleted successfully" });
+      } catch (error) {
+        console.error("Error deleting booking:", error);
+        res.status(500).json({ message: "Failed to delete booking" });
+      }
+    });
 
     app.post("/api/users", async (req, res) => {
       const userProfile = req.body;
