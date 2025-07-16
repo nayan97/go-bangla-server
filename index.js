@@ -484,19 +484,16 @@ async function run() {
       res.send(result);
     });
 
-
-
     // GET: Fetch all stories
-app.get('/api/stories', async (req, res) => {
-  try {
-    const stories = await storyCollection.find().toArray();
-    res.send({ success: true, data: stories });
-  } catch (error) {
-    console.error('Error fetching stories:', error);
-    res.status(500).send({ success: false, error: error.message });
-  }
-});
-
+    // app.get('/api/stories', async (req, res) => {
+    //   try {
+    //     const stories = await storyCollection.find().toArray();
+    //     res.send({ success: true, data: stories });
+    //   } catch (error) {
+    //     console.error('Error fetching stories:', error);
+    //     res.status(500).send({ success: false, error: error.message });
+    //   }
+    // });
 
     // POST: Add new story
     app.post("/api/stories", async (req, res) => {
@@ -521,18 +518,66 @@ app.get('/api/stories', async (req, res) => {
     });
 
     // GET: Fetch stories by user email
-app.get('/api/stories', async (req, res) => {
-  const { email } = req.query;
+    app.get("/api/stories", async (req, res) => {
+      const { email } = req.query;
 
-  try {
-    const query = email ? { userEmail: email } : {};
-    const stories = await storyCollection.find(query).toArray();
-    res.send({ success: true, data: stories });
-  } catch (error) {
-    res.status(500).send({ success: false, error: error.message });
-  }
-});
+      try {
+        const query = email ? { email: email } : {};
+        const stories = await storyCollection.find(query).toArray();
+        res.send({ success: true, data: stories });
+      } catch (error) {
+        res.status(500).send({ success: false, error: error.message });
+      }
+    });
+        app.get("/api/stories/:email", async (req, res) => {
+      try {
+        const list = await storyCollection
+          .find({ email: req.params.email })
+          .toArray();
+        res.send({ success: true, data: list });
+      } catch (err) {
+        res.status(500).send({ success: false, error: err.message });
+      }
+    });
 
+    app.delete("/api/stories/:id", async (req, res) => {
+      const id = req.params.id;
+
+      try {
+        const result = await storyCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+        res.send({ success: true, deletedCount: result.deletedCount });
+      } catch (error) {
+        res.status(500).send({ success: false, error: error.message });
+      }
+    });
+
+    app.patch("/api/stories/:id", async (req, res) => {
+      const id = req.params.id;
+      const { title, content, newImages = [], removeImage = null } = req.body;
+
+      const updateDoc = {
+        $set: {
+          ...(title && { title }),
+          ...(content && { content }),
+        },
+        ...(newImages.length > 0 && {
+          $push: { imageUrls: { $each: newImages } },
+        }),
+        ...(removeImage && { $pull: { imageUrls: removeImage } }),
+      };
+
+      try {
+        const result = await storyCollection.updateOne(
+          { _id: new ObjectId(id) },
+          updateDoc
+        );
+        res.send({ success: true, modifiedCount: result.modifiedCount });
+      } catch (error) {
+        res.status(500).send({ success: false, error: error.message });
+      }
+    });
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
