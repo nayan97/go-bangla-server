@@ -5,8 +5,6 @@ const dotenv = require("dotenv");
 
 const Stripe = require("stripe");
 
-
-
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
 dotenv.config();
@@ -14,7 +12,6 @@ dotenv.config();
 const app = express();
 const port = process.env.PORT || 3000;
 const stripe = Stripe(process.env.PAYMENT_STRIPE_KEY);
-
 
 app.use(cors());
 app.use(express.json());
@@ -40,6 +37,7 @@ async function run() {
     const guidesCollection = client.db("gobangla").collection("guides");
     const bookingsCollection = client.db("gobangla").collection("bookings");
     const paymentsCollection = client.db("gobangla").collection("payment");
+    const storyCollection = client.db("gobangla").collection("storys");
 
     // --------------------------- admin apis---------------------------------//
 
@@ -141,7 +139,8 @@ async function run() {
 
     //payments apis
     app.post("/api/payment-success", async (req, res) => {
-      const { bookingsId, amount, user, transactionId, paymentMethod } = req.body;
+      const { bookingsId, amount, user, transactionId, paymentMethod } =
+        req.body;
 
       if (!bookingsId || !user || !amount) {
         return res.status(400).json({ message: "Missing required fields" });
@@ -459,37 +458,80 @@ async function run() {
 
     // guide dashboard apis
 
+    app.get("/api/assigned-tours/:guideId", async (req, res) => {
+      const { guideId } = req.params;
+      const result = await bookingsCollection
+        .find({ tourGuide: guideId })
+        .toArray();
+      res.send(result);
+    });
 
-app.get("/api/assigned-tours/:guideId", async (req, res) => {
-  const { guideId } = req.params;
-  const result = await bookingsCollection.find({ tourGuide: guideId }).toArray();
-  res.send(result);
+    app.patch("/api/assigned-tours/:tourId/accept", async (req, res) => {
+      const { tourId } = req.params;
+      const result = await bookingsCollection.updateOne(
+        { _id: new ObjectId(tourId) },
+        { $set: { status: "accepted" } }
+      );
+      res.send(result);
+    });
+
+    app.patch("/api/assigned-tours/:tourId/reject", async (req, res) => {
+      const { tourId } = req.params;
+      const result = await bookingsCollection.updateOne(
+        { _id: new ObjectId(tourId) },
+        { $set: { status: "rejected" } }
+      );
+      res.send(result);
+    });
+
+
+
+    // GET: Fetch all stories
+app.get('/api/stories', async (req, res) => {
+  try {
+    const stories = await storyCollection.find().toArray();
+    res.send({ success: true, data: stories });
+  } catch (error) {
+    console.error('Error fetching stories:', error);
+    res.status(500).send({ success: false, error: error.message });
+  }
 });
 
-app.patch("/api/assigned-tours/:tourId/accept", async (req, res) => {
-  const { tourId } = req.params;
-  const result = await bookingsCollection.updateOne(
-    { _id: new ObjectId(tourId) },
-    { $set: { status: "accepted" } }
-  );
-  res.send(result);
-});
 
-app.patch("/api/assigned-tours/:tourId/reject", async (req, res) => {
-  const { tourId } = req.params;
-  const result = await bookingsCollection.updateOne(
-    { _id: new ObjectId(tourId) },
-    { $set: { status: "rejected" } }
-  );
-  res.send(result);
-});
+    // POST: Add new story
+    app.post("/api/stories", async (req, res) => {
+      const { title, content, imageUrls, email } = req.body;
 
-app.delete("/api/assigned-tours/:bookingId", async (req, res) => {
-  const { bookingId } = req.params;
-  const result = await assignedToursCollection.deleteOne({ bookingId });
-  res.send(result);
-});
+      try {
+        const newStory = {
+          title,
+          content,
+          imageUrls,
+          email,
+          createdAt: new Date(),
+        };
 
+        const result = await storyCollection.insertOne(newStory);
+
+        res.send({ success: true, data: result.insertedId });
+      } catch (error) {
+        console.error("Error adding story:", error);
+        res.status(500).send({ success: false, error: error.message });
+      }
+    });
+
+    // GET: Fetch stories by user email
+app.get('/api/stories', async (req, res) => {
+  const { email } = req.query;
+
+  try {
+    const query = email ? { userEmail: email } : {};
+    const stories = await storyCollection.find(query).toArray();
+    res.send({ success: true, data: stories });
+  } catch (error) {
+    res.status(500).send({ success: false, error: error.message });
+  }
+});
 
 
     // Send a ping to confirm a successful connection
