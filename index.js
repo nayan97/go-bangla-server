@@ -151,7 +151,7 @@ async function run() {
         // 1️⃣ Update parcel paymentStatus to "paid"
         const updateResult = await bookingsCollection.updateOne(
           { _id: new ObjectId(bookingsId) },
-          { $set: { paymentStatus: "paid" } }
+          { $set: { status: "in-review" } }
         );
 
         // 2️⃣ Insert into payment history
@@ -456,6 +456,41 @@ async function run() {
         res.status(500).json({ message: "Internal server error" });
       }
     });
+
+    // guide dashboard apis
+
+
+app.get("/api/assigned-tours/:guideId", async (req, res) => {
+  const { guideId } = req.params;
+  const result = await bookingsCollection.find({ tourGuide: guideId }).toArray();
+  res.send(result);
+});
+
+app.patch("/api/assigned-tours/:tourId/accept", async (req, res) => {
+  const { tourId } = req.params;
+  const result = await bookingsCollection.updateOne(
+    { _id: new ObjectId(tourId) },
+    { $set: { status: "accepted" } }
+  );
+  res.send(result);
+});
+
+app.patch("/api/assigned-tours/:tourId/reject", async (req, res) => {
+  const { tourId } = req.params;
+  const result = await bookingsCollection.updateOne(
+    { _id: new ObjectId(tourId) },
+    { $set: { status: "rejected" } }
+  );
+  res.send(result);
+});
+
+app.delete("/api/assigned-tours/:bookingId", async (req, res) => {
+  const { bookingId } = req.params;
+  const result = await assignedToursCollection.deleteOne({ bookingId });
+  res.send(result);
+});
+
+
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
