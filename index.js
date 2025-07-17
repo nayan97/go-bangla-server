@@ -41,6 +41,35 @@ async function run() {
 
     // --------------------------- admin apis---------------------------------//
 
+    // Assume you're using these collections:
+// paymentsCollection, usersCollection, packagesCollection, storiesCollection
+
+app.get('/api/admin-stats', async (req, res) => {
+  try {
+    const totalPaymentResult = await paymentsCollection.aggregate([
+      { $group: { _id: null, total: { $sum: "$amount" } } }
+    ]).toArray();
+    const totalPayment = totalPaymentResult[0]?.total || 0;
+
+    const totalGuides = await usersCollection.countDocuments({ role: 'guide' });
+    const totalClients = await usersCollection.countDocuments({ role: 'tourist' });
+    const totalPackages = await packagesCollection.estimatedDocumentCount();
+    const totalStories = await storyCollection.estimatedDocumentCount();
+
+    res.send({
+      totalPayment,
+      totalGuides,
+      totalClients,
+      totalPackages,
+      totalStories
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send({ error: 'Something went wrong' });
+  }
+});
+
+
     // POST /api/packages
     app.post("/api/packages", async (req, res) => {
       const { title, about, plan, price, type, images, guideIds } = req.body;
@@ -279,6 +308,23 @@ async function run() {
       }
     });
 
+    // PUT: Update user profile
+app.put('/api/users/:email', async (req, res) => {
+  const email = req.params.email;
+  const { displayName, photoURL } = req.body;
+
+  try {
+    const result = await usersCollection.updateOne(
+      { email },
+      { $set: { displayName, photoURL } }
+    );
+    res.send({ success: true, updated: result.modifiedCount > 0 });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send({ success: false, error: 'Update failed' });
+  }
+})
+
     // PATCH: Make user admin
     app.patch("/users/make-admin/:email", async (req, res) => {
       const email = req.params.email;
@@ -312,16 +358,20 @@ async function run() {
       }
     });
 
-    // GET /api/packages
     app.get("/api/packages", async (req, res) => {
       try {
-        const packages = await packagesCollection.find().toArray();
-        res.json(packages);
+        const packages = await packagesCollection
+          .find()
+          .sort({ createdAt: -1 }) // latest first
+          .toArray();
+
+        res.send({ success: true, data: packages });
       } catch (err) {
         console.error("Failed to get packages:", err);
         res.status(500).json({ message: "Internal server error" });
       }
     });
+
 
     /* ---------- GET /packages/:id ---------- */
     app.get("/api/packages/:id", async (req, res) => {
@@ -484,8 +534,24 @@ async function run() {
       res.send(result);
     });
 
+
     // --------------------------- stories apis---------------------------------//
-    // 0  POST: Create new story
+
+    // GET: 4 Random Tourist Stories
+app.get('/api/stories/random', async (req, res) => {
+  try {
+    const randomStories = await storyCollection.aggregate([
+      { $sample: { size: 4 } } // Randomly select 4 documents
+    ]).toArray();
+
+    res.send({ success: true, data: randomStories });
+  } catch (error) {
+    console.error('Error fetching random stories:', error);
+    res.status(500).send({ success: false, error: 'Internal server error' });
+  }
+});
+
+    // 0  show all story
     app.get("/api/stories", async (req, res) => {
       try {
         const stories = await storyCollection.find().toArray();
