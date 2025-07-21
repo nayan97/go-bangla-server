@@ -4,6 +4,7 @@ const cors = require("cors");
 const dotenv = require("dotenv");
 
 const Stripe = require("stripe");
+const admin = require("firebase-admin");
 
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
@@ -15,6 +16,15 @@ const stripe = Stripe(process.env.PAYMENT_STRIPE_KEY);
 
 app.use(cors());
 app.use(express.json());
+
+
+
+
+const serviceAccount = require("./gobangla-firebase-adminsdk.json");
+admin.initializeApp({
+  credential: admin.credential.cert(serviceAccount)
+});
+
 
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.2ossgvg.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 
@@ -38,6 +48,34 @@ async function run() {
     const bookingsCollection = client.db("gobangla").collection("bookings");
     const paymentsCollection = client.db("gobangla").collection("payment");
     const storyCollection = client.db("gobangla").collection("storys");
+
+
+    
+        // custom middlewares
+    
+        const verifyFBToken = async (req, res, next) => {
+          console.log("header in middleware", req.headers);
+    
+          const authHeader = req.headers.authorization;
+    
+          if (!authHeader || !authHeader.startsWith("Bearer ")) {
+            return res
+              .status(401)
+              .json({ error: "Unauthorized: No token provided" });
+          }
+    
+          const token = authHeader.split(" ")[1];
+    
+          try {
+            const decodedToken = await admin.auth().verifyIdToken(token);
+            req.user = decodedToken; // attach user info to request
+            next(); // proceed to next middleware or route
+          } catch (error) {
+            console.error("Error verifying Firebase token:", error);
+            return res.status(403).json({ error: "Forbidden: Invalid token" });
+          }
+        };
+    
 
     // --------------------------- admin apis---------------------------------//
 
