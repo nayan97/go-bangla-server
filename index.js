@@ -82,7 +82,7 @@ async function run() {
     // Assume you're using these collections:
 // paymentsCollection, usersCollection, packagesCollection, storiesCollection
 
-app.get('/api/admin-stats', async (req, res) => {
+app.get('/api/admin-stats', verifyFBToken, async (req, res) => {
   try {
     const totalPaymentResult = await paymentsCollection.aggregate([
       { $group: { _id: null, total: { $sum: "$amount" } } }
@@ -110,17 +110,19 @@ app.get('/api/admin-stats', async (req, res) => {
 
     // POST /api/packages
     app.post("/api/packages", async (req, res) => {
-      const { title, about, plan, price, type, images, guideIds } = req.body;
+      const { title, about, price, type, guideIds = [],
+  images = [],
+  faqs = [] } = req.body;
 
       try {
         const newPackage = {
           title,
           about,
-          plan,
           type,
           price,
           images,
           guideIds,
+          faqs,
           createdAt: new Date(),
         };
 
