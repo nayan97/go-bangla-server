@@ -17,14 +17,10 @@ const stripe = Stripe(process.env.PAYMENT_STRIPE_KEY);
 app.use(cors());
 app.use(express.json());
 
-
-
-
 const serviceAccount = require("./gobangla-firebase-adminsdk.json");
 admin.initializeApp({
-  credential: admin.credential.cert(serviceAccount)
+  credential: admin.credential.cert(serviceAccount),
 });
-
 
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.2ossgvg.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 
@@ -49,70 +45,76 @@ async function run() {
     const paymentsCollection = client.db("gobangla").collection("payment");
     const storyCollection = client.db("gobangla").collection("storys");
 
+    // custom middlewares
 
-    
-        // custom middlewares
-    
-        const verifyFBToken = async (req, res, next) => {
-          console.log("header in middleware", req.headers);
-    
-          const authHeader = req.headers.authorization;
-    
-          if (!authHeader || !authHeader.startsWith("Bearer ")) {
-            return res
-              .status(401)
-              .json({ error: "Unauthorized: No token provided" });
-          }
-    
-          const token = authHeader.split(" ")[1];
-    
-          try {
-            const decodedToken = await admin.auth().verifyIdToken(token);
-            req.user = decodedToken; // attach user info to request
-            next(); // proceed to next middleware or route
-          } catch (error) {
-            console.error("Error verifying Firebase token:", error);
-            return res.status(403).json({ error: "Forbidden: Invalid token" });
-          }
-        };
-    
+    const verifyFBToken = async (req, res, next) => {
+      console.log("header in middleware", req.headers);
+
+      const authHeader = req.headers.authorization;
+
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return res
+          .status(401)
+          .json({ error: "Unauthorized: No token provided" });
+      }
+
+      const token = authHeader.split(" ")[1];
+
+      try {
+        const decodedToken = await admin.auth().verifyIdToken(token);
+        req.user = decodedToken; // attach user info to request
+        next(); // proceed to next middleware or route
+      } catch (error) {
+        console.error("Error verifying Firebase token:", error);
+        return res.status(403).json({ error: "Forbidden: Invalid token" });
+      }
+    };
 
     // --------------------------- admin apis---------------------------------//
 
     // Assume you're using these collections:
-// paymentsCollection, usersCollection, packagesCollection, storiesCollection
+    // paymentsCollection, usersCollection, packagesCollection, storiesCollection
 
-app.get('/api/admin-stats', verifyFBToken, async (req, res) => {
-  try {
-    const totalPaymentResult = await paymentsCollection.aggregate([
-      { $group: { _id: null, total: { $sum: "$amount" } } }
-    ]).toArray();
-    const totalPayment = totalPaymentResult[0]?.total || 0;
+    app.get("/api/admin-stats", verifyFBToken, async (req, res) => {
+      try {
+        const totalPaymentResult = await paymentsCollection
+          .aggregate([{ $group: { _id: null, total: { $sum: "$amount" } } }])
+          .toArray();
+        const totalPayment = totalPaymentResult[0]?.total || 0;
 
-    const totalGuides = await usersCollection.countDocuments({ role: 'guide' });
-    const totalClients = await usersCollection.countDocuments({ role: 'tourist' });
-    const totalPackages = await packagesCollection.estimatedDocumentCount();
-    const totalStories = await storyCollection.estimatedDocumentCount();
+        const totalGuides = await usersCollection.countDocuments({
+          role: "guide",
+        });
+        const totalClients = await usersCollection.countDocuments({
+          role: "tourist",
+        });
+        const totalPackages = await packagesCollection.estimatedDocumentCount();
+        const totalStories = await storyCollection.estimatedDocumentCount();
 
-    res.send({
-      totalPayment,
-      totalGuides,
-      totalClients,
-      totalPackages,
-      totalStories
+        res.send({
+          totalPayment,
+          totalGuides,
+          totalClients,
+          totalPackages,
+          totalStories,
+        });
+      } catch (error) {
+        console.error(error);
+        res.status(500).send({ error: "Something went wrong" });
+      }
     });
-  } catch (error) {
-    console.error(error);
-    res.status(500).send({ error: 'Something went wrong' });
-  }
-});
-
 
     // POST /api/packages
     app.post("/api/packages", async (req, res) => {
-      const { title, about, price, type, guideIds = [],
-  images = [],
-  faqs = [] } = req.body;
+      const {
+        title,
+        about,
+        price,
+        type,
+        guideIds = [],
+        images = [],
+        faqs = [],
+      } = req.body;
 
       try {
         const newPackage = {
@@ -349,21 +351,21 @@ app.get('/api/admin-stats', verifyFBToken, async (req, res) => {
     });
 
     // PUT: Update user profile
-app.put('/api/users/:email', async (req, res) => {
-  const email = req.params.email;
-  const { displayName, photoURL } = req.body;
+    app.put("/api/users/:email", async (req, res) => {
+      const email = req.params.email;
+      const { displayName, photoURL } = req.body;
 
-  try {
-    const result = await usersCollection.updateOne(
-      { email },
-      { $set: { displayName, photoURL } }
-    );
-    res.send({ success: true, updated: result.modifiedCount > 0 });
-  } catch (error) {
-    console.error(error);
-    res.status(500).send({ success: false, error: 'Update failed' });
-  }
-})
+      try {
+        const result = await usersCollection.updateOne(
+          { email },
+          { $set: { displayName, photoURL } }
+        );
+        res.send({ success: true, updated: result.modifiedCount > 0 });
+      } catch (error) {
+        console.error(error);
+        res.status(500).send({ success: false, error: "Update failed" });
+      }
+    });
 
     // PATCH: Make user admin
     app.patch("/users/make-admin/:email", async (req, res) => {
@@ -412,7 +414,6 @@ app.put('/api/users/:email', async (req, res) => {
       }
     });
 
-
     /* ---------- GET /packages/:id ---------- */
     app.get("/api/packages/:id", async (req, res) => {
       const { id } = req.params;
@@ -429,6 +430,19 @@ app.put('/api/users/:email', async (req, res) => {
 
       // 4) success
       res.json(pkg);
+    });
+
+    app.get("/api/bookings/count/:email", async (req, res) => {
+      const email = req.params.email;
+      try {
+        const count = await bookingsCollection.countDocuments({
+          touristEmail: email,
+        });
+        res.send({ success: true, count });
+      } catch (error) {
+        console.error("Error getting booking count:", error);
+        res.status(500).send({ success: false, error: "Server error" });
+      }
     });
 
     // --------------------------- guide apis---------------------------------//
@@ -574,22 +588,25 @@ app.put('/api/users/:email', async (req, res) => {
       res.send(result);
     });
 
-
     // --------------------------- stories apis---------------------------------//
 
     // GET: 4 Random Tourist Stories
-app.get('/api/stories/random', async (req, res) => {
-  try {
-    const randomStories = await storyCollection.aggregate([
-      { $sample: { size: 4 } } // Randomly select 4 documents
-    ]).toArray();
+    app.get("/api/stories/random", async (req, res) => {
+      try {
+        const randomStories = await storyCollection
+          .aggregate([
+            { $sample: { size: 4 } }, // Randomly select 4 documents
+          ])
+          .toArray();
 
-    res.send({ success: true, data: randomStories });
-  } catch (error) {
-    console.error('Error fetching random stories:', error);
-    res.status(500).send({ success: false, error: 'Internal server error' });
-  }
-});
+        res.send({ success: true, data: randomStories });
+      } catch (error) {
+        console.error("Error fetching random stories:", error);
+        res
+          .status(500)
+          .send({ success: false, error: "Internal server error" });
+      }
+    });
 
     // 0  show all story
     app.get("/api/stories", async (req, res) => {
