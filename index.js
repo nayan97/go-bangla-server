@@ -588,6 +588,22 @@ async function run() {
       res.send(result);
     });
 
+    // --------------------------- guide profile api apis---------------------------------//
+
+    // Get guide by email
+    app.get("/guides/:email", async (req, res) => {
+      const email = req.params.email;
+      const guide = await guidesCollection.findOne({ email });
+      res.send(guide);
+    });
+
+    // Get stories by email
+    app.get("/stories/byemail", async (req, res) => {
+      const email = req.query.email;
+      const stories = await storyCollection.find({ email }).toArray();
+      res.send(stories);
+    });
+
     // --------------------------- stories apis---------------------------------//
 
     // GET: 4 Random Tourist Stories
