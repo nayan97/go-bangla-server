@@ -17,7 +17,12 @@ const stripe = Stripe(process.env.PAYMENT_STRIPE_KEY);
 app.use(cors());
 app.use(express.json());
 
-const serviceAccount = require("./gobangla-firebase-adminsdk.json");
+const decodedKey = Buffer.from(process.env.FB_SERVICE_KEY, "base64").toString(
+  "utf8"
+);
+const serviceAccount = JSON.parse(decodedKey);
+
+// const serviceAccount = require("./gobangla-firebase-adminsdk.json");
 admin.initializeApp({
   credential: admin.credential.cert(serviceAccount),
 });
@@ -36,7 +41,7 @@ const client = new MongoClient(uri, {
 async function run() {
   try {
     // Connect the client to the server	(optional starting in v4.7)
-    await client.connect();
+    // await client.connect();
 
     const usersCollection = client.db("gobangla").collection("users");
     const packagesCollection = client.db("gobangla").collection("packages");
@@ -415,7 +420,7 @@ async function run() {
     });
 
     /* ---------- GET /packages/:id ---------- */
-    app.get("/api/packages/:id", async (req, res) => {
+    app.get("/api/packagesby/:id", async (req, res) => {
       const { id } = req.params;
 
       // 1) guard against bad ObjectId
@@ -430,6 +435,87 @@ async function run() {
 
       // 4) success
       res.json(pkg);
+    });
+
+    // ✅ PATCH: Hybrid update for package or story
+    app.patch("/api/packages/:id", async (req, res) => {
+      const id = req.params.id;
+      const {
+        title,
+        about,
+        type,
+        price,
+        guideIds,
+        faqs,
+        setImages = null, // Full image replacement (optional)
+        newImages = [], // Add images (optional)
+        removeImage = null, // Remove one image (optional)
+      } = req.body;
+
+      const updateDoc = {};
+
+      // Full field updates
+      const setFields = {};
+      if (title) setFields.title = title;
+      if (about) setFields.about = about;
+      if (type) setFields.type = type;
+      if (price) setFields.price = price;
+      if (guideIds) setFields.guideIds = guideIds;
+      
+      if (faqs) setFields.faqs = faqs;
+      if (setImages) setFields.images = setImages;
+
+      if (Object.keys(setFields).length > 0) {
+        updateDoc.$set = setFields;
+      }
+
+      // Incremental updates
+      if (newImages.length > 0) {
+        updateDoc.$push = { images: { $each: newImages } };
+      }
+
+      if (removeImage) {
+        updateDoc.$pull = { images: removeImage };
+      }
+
+      try {
+        const result = await packagesCollection.updateOne(
+          { _id: new ObjectId(id) },
+          updateDoc
+        );
+
+        res.send({
+          success: true,
+          modifiedCount: result.modifiedCount,
+          message:
+            result.modifiedCount > 0
+              ? "Package updated successfully."
+              : "No changes made.",
+        });
+      } catch (error) {
+        res.status(500).send({ success: false, error: error.message });
+      }
+    });
+
+    // 6️⃣ DELETE: Delete package
+    app.delete("/api/packages/:id", async (req, res) => {
+      const id = req.params.id;
+
+      try {
+        const result = await packagesCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+
+        if (result.deletedCount === 1) {
+          res.send({ success: true, message: "Package deleted successfully." });
+        } else {
+          res
+            .status(404)
+            .send({ success: false, message: "Package not found." });
+        }
+      } catch (error) {
+        res.status(500).send({ success: false, error: error.message });
+      }
     });
 
     app.get("/api/bookings/count/:email", async (req, res) => {
@@ -597,12 +683,12 @@ async function run() {
       res.send(guide);
     });
 
-    // Get stories by email
-    app.get("/stories/byemail", async (req, res) => {
-      const email = req.query.email;
-      const stories = await storyCollection.find({ email }).toArray();
-      res.send(stories);
-    });
+    // // Get stories by email
+    // app.get("/stories/byemail", async (req, res) => {
+    //   const email = req.query.email;
+    //   const stories = await storyCollection.find({ email }).toArray();
+    //   res.send(stories);
+    // });
 
     // --------------------------- stories apis---------------------------------//
 
@@ -744,10 +830,10 @@ async function run() {
     });
 
     // Send a ping to confirm a successful connection
-    await client.db("admin").command({ ping: 1 });
-    console.log(
-      "Pinged your deployment. You successfully connected to MongoDB!"
-    );
+    // await client.db("admin").command({ ping: 1 });
+    // console.log(
+    //   "Pinged your deployment. You successfully connected to MongoDB!"
+    // );
   } finally {
     // Ensures that the client will close when you finish/error
     // await client.close();
