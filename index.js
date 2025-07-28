@@ -91,7 +91,7 @@ async function run() {
           role: "guide",
         });
         const totalClients = await usersCollection.countDocuments({
-          role: "tourist",
+          role: "user",
         });
         const totalPackages = await packagesCollection.estimatedDocumentCount();
         const totalStories = await storyCollection.estimatedDocumentCount();
@@ -166,7 +166,7 @@ async function run() {
       }
     });
 
-    // --------------------------- users apis---------------------------------//
+    // --------------------------- Booking apis---------------------------------//
 
     app.post("/api/bookings", async (req, res) => {
       const {
@@ -206,6 +206,7 @@ async function run() {
         const paymentIntent = await stripe.paymentIntents.create({
           amount: amounts, // amount in cents
           currency: "usd",
+          payment_method_types: ["card"],
         });
         res.json({ clientSecret: paymentIntent.client_secret });
       } catch (error) {
@@ -233,7 +234,7 @@ async function run() {
         const payment = {
           bookingId: new ObjectId(bookingsId),
           user, // { uid, name, email }
-          amount,
+          amount: parseFloat(amount), // Convert amount to a number
           transactionId,
           paymentMethod, // Optional
           createdAt: new Date().toISOString(),
@@ -310,6 +311,8 @@ async function run() {
       }
     });
 
+    // --------------------------- users apis---------------------------------//
+
     app.post("/api/users", async (req, res) => {
       const userProfile = req.body;
       const userEmail = userProfile.email;
@@ -355,6 +358,41 @@ async function run() {
       }
     });
 
+    // Get user by email
+    app.get("/api/users/email/:email", async (req, res) => {
+      try {
+        const email = req.params.email;
+        const user = await usersCollection.findOne({ email });
+
+        if (user) {
+          res.status(200).json(user);
+        } else {
+          res.status(404).json({ message: "User not found" });
+        }
+      } catch (err) {
+        res
+          .status(500)
+          .json({ message: "Failed to fetch user", error: err.message });
+      }
+    });
+    // /api/users?email=someone@email.com
+    app.get("/api/users", async (req, res) => {
+      const email = req.query.email;
+      if (!email) return res.status(400).json({ message: "Email is required" });
+
+      try {
+        const user = await usersCollection.findOne({ email });
+        if (user) {
+          return res.status(200).json(user);
+        } else {
+          return res.status(404).json({ message: "User not found" });
+        }
+      } catch (error) {
+        console.error("GET /api/users error:", error.message);
+        return res.status(500).json({ message: "Internal error" });
+      }
+    });
+
     // PUT: Update user profile
     app.put("/api/users/:email", async (req, res) => {
       const email = req.params.email;
@@ -369,6 +407,29 @@ async function run() {
       } catch (error) {
         console.error(error);
         res.status(500).send({ success: false, error: "Update failed" });
+      }
+    });
+
+    // Patch (partial update) user by ID
+    app.patch("/api/users/:id", async (req, res) => {
+      try {
+        const userId = req.params.id;
+        const updateFields = req.body;
+
+        const result = await usersCollection.updateOne(
+          { _id: new ObjectId(userId) },
+          { $set: updateFields }
+        );
+
+        if (result.modifiedCount > 0) {
+          res.status(200).json({ message: "User updated successfully" });
+        } else {
+          res.status(404).json({ message: "User not found or no change" });
+        }
+      } catch (err) {
+        res
+          .status(500)
+          .json({ message: "Failed to update user", error: err.message });
       }
     });
 
@@ -461,7 +522,7 @@ async function run() {
       if (type) setFields.type = type;
       if (price) setFields.price = price;
       if (guideIds) setFields.guideIds = guideIds;
-      
+
       if (faqs) setFields.faqs = faqs;
       if (setImages) setFields.images = setImages;
 
