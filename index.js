@@ -49,6 +49,7 @@ async function run() {
     const bookingsCollection = client.db("gobangla").collection("bookings");
     const paymentsCollection = client.db("gobangla").collection("payment");
     const storyCollection = client.db("gobangla").collection("storys");
+    const subscriberCollection = client.db("gobangla").collection("subscriber");
 
     // custom middlewares
 
@@ -889,6 +890,38 @@ async function run() {
         res.status(500).send({ success: false, error: error.message });
       }
     });
+
+
+
+    // newsletter api
+
+app.post("/api/newsletter", async (req, res) => {
+  const { email } = req.body;
+
+  try {
+    if (!email) {
+      return res.status(400).send({ success: false, error: "Email is required" });
+    }
+
+    // check duplicate
+    const existing = await subscriberCollection.findOne({ email });
+    if (existing) {
+      return res.status(409).send({ success: false, error: "Email already subscribed" });
+    }
+
+    const newSubscriber = {
+      email,
+      subscribedAt: new Date(),
+    };
+
+    const result = await subscriberCollection.insertOne(newSubscriber);
+    res.send({ success: true, data: result.insertedId });
+  } catch (error) {
+    console.error("Error adding subscriber:", error);
+    res.status(500).send({ success: false, error: error.message });
+  }
+});
+
 
     // Send a ping to confirm a successful connection
     // await client.db("admin").command({ ping: 1 });
